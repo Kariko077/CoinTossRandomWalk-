@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Random walk</title>
+<style>
+  :root {
+    --desk: #e4dccb;
+    --paper: #f7f3ea;
+    --ink: #221e19;
+    --soft: #6b645b;
+    --rule: #ddd4c6;
+    --grid: #e5ddd0;
+    --zero: #6e675e;
+    --walk: #1b5e3b;
+    --head: #0e3d26;
+    --neg: #8c3a32;
+    --margin-line: #e0b0aa;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    padding: 18px;
+    background: var(--desk);
+    color: var(--ink);
+    font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .sheet {
+    min-height: calc(100dvh - 36px);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    padding: 28px 32px 20px 76px;
+    background: var(--paper);
+    box-shadow: 0 1px 0 rgba(40, 32, 20, 0.04), 0 12px 40px rgba(60, 44, 20, 0.08);
+  }
+
+  .sheet::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 48px;
+    width: 1px;
+    background: var(--margin-line);
+    pointer-events: none;
+  }
+
+  header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px 32px;
+    flex-wrap: wrap;
+  }
+
+  h1 {
+    margin: 0;
+    font-weight: 400;
+    font-size: 2.05rem;
+    letter-spacing: -0.02em;
+    line-height: 1;
+  }
+
+  .subtitle {
+    margin: 0.4rem 0 0;
+    color: var(--soft);
+    font-size: 1.05rem;
+  }
+
+  form {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    margin: 0;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+
+  label {
+    font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    font-size: 0.68rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--soft);
+  }
+
+  input, button, .stats dd {
+    font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+
+  input {
+    width: 6.2rem;
+    padding: 0.4rem 0.15rem 0.28rem;
+    border: none;
+    border-bottom: 1px solid var(--ink);
+    background: transparent;
+    color: inherit;
+    font-size: 1.05rem;
+    text-align: right;
+    border-radius: 0;
+  }
+
+  input:focus { outline: none; border-bottom-color: var(--walk); }
+
+  button {
+    font-family: "Palatino Linotype", Palatino, Georgia, serif;
+    font-size: 1rem;
+    line-height: 1;
+    padding: 0.55rem 0.95rem 0.45rem;
+    border: 1px solid var(--ink);
+    background: var(--ink);
+    color: var(--paper);
+    cursor: pointer;
+  }
+
+  button.ghost {
+    background: transparent;
+    color: var(--ink);
+  }
+
+  button:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  button:focus-visible, input:focus-visible {
+    outline: 2px solid var(--walk);
+    outline-offset: 3px;
+  }
+
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 2rem;
+    margin: 22px 0 0;
+    padding: 10px 0 12px;
+    border-top: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .stats div { min-width: 5.5rem; }
+
+  .stats dt {
+    margin: 0;
+    font-size: 0.68rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--soft);
+  }
+
+  .stats dd {
+    margin: 2px 0 0;
+    font-size: 1.45rem;
+    line-height: 1.1;
+  }
+
+  #stat-pos[data-sign="pos"] { color: var(--walk); }
+  #stat-pos[data-sign="neg"] { color: var(--neg); }
+
+  .stage {
+    flex: 1;
+    min-height: 280px;
+    margin: 14px 0 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .y-title {
+    grid-column: 1;
+    grid-row: 1;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    font-size: 0.98rem;
+    padding-right: 10px;
+  }
+
+  .plot {
+    grid-column: 2;
+    grid-row: 1;
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .x-title {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: center;
+    font-size: 0.98rem;
+    padding-top: 2px;
+  }
+
+  @media (max-width: 720px) {
+    body { padding: 0; }
+    .sheet {
+      min-height: 100dvh;
+      padding: 22px 16px 16px 58px;
+      box-shadow: none;
+    }
+    .sheet::before { left: 34px; }
+    h1 { font-size: 1.7rem; }
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.85rem 1.25rem;
+    }
+    .stats div { min-width: 0; }
+    .stats dd { font-size: 1.25rem; }
+  }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <header>
+      <div>
+        <h1>Random walk</h1>
+        <p class="subtitle">Fair coin. Head +1, tail −1.</p>
+      </div>
+      <form id="controls" novalidate>
+        <div class="field">
+          <label for="count">Tosses</label>
+          <input id="count" type="number" min="1" max="20000" step="1" inputmode="numeric" value="200" autocomplete="off">
+        </div>
+        <button type="submit" id="toss">Toss</button>
+        <button type="button" id="skip" class="ghost" disabled>Skip</button>
+      </form>
+    </header>
+
+    <dl class="stats" aria-live="polite">
+      <div><dt>Tosses</dt><dd id="stat-tosses">0</dd></div>
+      <div><dt>Heads</dt><dd id="stat-heads">0</dd></div>
+      <div><dt>Tails</dt><dd id="stat-tails">0</dd></div>
+      <div><dt>Position</dt><dd id="stat-pos" data-sign="zero">0</dd></div>
+    </dl>
+
+    <figure class="stage">
+      <div class="y-title">Cumulative value</div>
+      <div class="plot"><canvas id="chart" aria-label="Cumulative value against number of tosses" role="img"></canvas></div>
+      <div class="x-title">Number of tosses</div>
+    </figure>
+  </div>
+
+<script>
+(function () {
+  var MAX = 20000;
+  var countInput = document.getElementById("count");
+  var tossButton = document.getElementById("toss");
+  var skipButton = document.getElementById("skip");
+  var form = document.getElementById("controls");
+  var canvas = document.getElementById("chart");
+  var plotEl = canvas.parentElement;
+  var ctx = canvas.getContext("2d");
+  var statTosses = document.getElementById("stat-tosses");
+  var statHeads = document.getElementById("stat-heads");
+  var statTails = document.getElementById("stat-tails");
+  var statPos = document.getElementById("stat-pos");
+
+  var lastValidN = 200;
+  var walk = null;
+  var revealed = 0;
+  var rafId = 0;
+  var cssWidth = 0;
+  var cssHeight = 0;
+
+  function parseCount(raw) {
+    if (!/^\d+$/.test(String(raw).trim())) return null;
+    var n = Number(raw);
+    if (!Number.isInteger(n) || n < 1 || n > MAX) return null;
+    return n;
+  }
+
+  function commitCount() {
+    var n = parseCount(countInput.value);
+    if (n == null) {
+      countInput.value = String(lastValidN);
+      return null;
+    }
+    lastValidN = n;
+    countInput.value = String(n);
+    return n;
+  }
+
+  function formatTick(v) {
+    if (v < 0) return "\u2212" + Math.abs(v);
+    return String(v);
+  }
+
+  function formatPosition(v) {
+    if (v > 0) return "+" + v;
+    if (v < 0) return "\u2212" + Math.abs(v);
+    return "0";
+  }
+
+  function niceStep(span, target) {
+    var rough = span / Math.max(1, target);
+    if (rough <= 1) return 1;
+    var mag = Math.pow(10, Math.floor(Math.log10(rough)));
+    var err = rough / mag;
+    var nice = err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1;
+    return nice * mag;
+  }
+
+  function tickValues(min, max, step) {
+    var out = [];
+    var i = Math.ceil(min / step - 1e-9);
+    var last = Math.floor(max / step + 1e-9);
+    for (; i <= last && out.length < 40; i++) out.push(i * step);
+    return out;
+  }
+
+  function durationFor(n) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
+    if (n <= 200) return Math.max(450, n * 24);
+    var t = Math.log(n / 200) / Math.log(100);
+    return Math.round(4500 + (1000 - 4500) * Math.min(1, t));
+  }
+
+  function makeWalk(n) {
+    var position = new Int32Array(n + 1);
+    var headsAt = new Int32Array(n + 1);
+    var y = 0;
+    var heads = 0;
+    for (var i = 1; i <= n; i++) {
+      if (Math.random() < 0.5) {
+        y += 1;
+        heads += 1;
+      } else {
+        y -= 1;
+      }
+      position[i] = y;
+      headsAt[i] = heads;
+    }
+    return { position: position, headsAt: headsAt, n: n };
+  }
+
+  function updateStats() {
+    var k = walk ? revealed : 0;
+    var heads = walk ? walk.headsAt[k] : 0;
+    var pos = walk ? walk.position[k] : 0;
+    statTosses.textContent = String(k);
+    statHeads.textContent = String(heads);
+    statTails.textContent = String(k - heads);
+    statPos.textContent = formatPosition(pos);
+    statPos.dataset.sign = pos > 0 ? "pos" : pos < 0 ? "neg" : "zero";
+  }
+
+  function setRunning(running) {
+    document.body.dataset.state = running ? "running" : "done";
+    skipButton.disabled = !running;
+    tossButton.disabled = false;
+  }
+
+  function yDomain(position, n) {
+    var lo = 0;
+    var hi = 0;
+    for (var i = 0; i <= n; i++) {
+      var v = position[i];
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    // Keep 0 inside the frame so a one-sided walk still shows the baseline.
+    var span = Math.max(1, hi - lo);
+    var pad = span * 0.08;
+    return { min: lo - pad, max: hi + pad };
+  }
+
+  function draw() {
+    if (cssWidth < 2 || cssHeight < 2) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var width = cssWidth;
+    var height = cssHeight;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = "#f7f3ea";
+    ctx.fillRect(0, 0, width, height);
+
+    var n = walk ? walk.n : lastValidN;
+    var domain = walk ? yDomain(walk.position, walk.n) : { min: -1.08, max: 1.08 };
+    var margin = { left: 58, right: 16, top: 12, bottom: 32 };
+    var plot = {
+      left: margin.left,
+      top: margin.top,
+      right: Math.max(margin.left + 1, width - margin.right),
+      bottom: Math.max(margin.top + 1, height - margin.bottom)
+    };
+    plot.w = plot.right - plot.left;
+    plot.h = plot.bottom - plot.top;
+
+    function xToPx(i) {
+      return plot.left + (n === 0 ? 0 : (i / n) * plot.w);
+    }
+    function yToPx(v) {
+      return plot.top + (domain.max - v) / (domain.max - domain.min) * plot.h;
+    }
+
+    ctx.font = '12px "Segoe UI", "Helvetica Neue", sans-serif';
+    var xStep = niceStep(n, Math.max(2, Math.floor(plot.w / 72)));
+    var yStep = niceStep(domain.max - domain.min, Math.max(2, Math.floor(plot.h / 36)));
+    var xTicks = tickValues(0, n, xStep);
+    if (n > 0 && (xTicks.length === 0 || xTicks[xTicks.length - 1] !== n)) xTicks.push(n);
+    var yTicks = tickValues(domain.min, domain.max, yStep);
+
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#e5ddd0";
+    ctx.beginPath();
+    for (var xi = 0; xi < xTicks.length; xi++) {
+      var gx = xToPx(xTicks[xi]);
+      ctx.moveTo(gx, plot.top);
+      ctx.lineTo(gx, plot.bottom);
+    }
+    for (var yi = 0; yi < yTicks.length; yi++) {
+      if (yTicks[yi] === 0) continue;
+      var gy = yToPx(yTicks[yi]);
+      ctx.moveTo(plot.left, gy);
+      ctx.lineTo(plot.right, gy);
+    }
+    ctx.stroke();
+
+    var zeroY = yToPx(0);
+    ctx.strokeStyle = "#6e675e";
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(plot.left, zeroY);
+    ctx.lineTo(plot.right, zeroY);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#221e19";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(plot.left, plot.top);
+    ctx.lineTo(plot.left, plot.bottom);
+    ctx.lineTo(plot.right, plot.bottom);
+    ctx.stroke();
+
+    ctx.fillStyle = "#6b645b";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    var lastLabelY = -1e9;
+    for (var yj = 0; yj < yTicks.length; yj++) {
+      var yv = yTicks[yj];
+      var py = yToPx(yv);
+      if (yv !== 0 && Math.abs(py - lastLabelY) < 16) continue;
+      if (yv !== 0 && Math.abs(py - zeroY) < 16) continue;
+      ctx.fillText(formatTick(yv), plot.left - 8, py);
+      lastLabelY = py;
+    }
+    ctx.fillStyle = "#221e19";
+    ctx.fillText("0", plot.left - 8, zeroY);
+
+    ctx.fillStyle = "#6b645b";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    var placed = [];
+    function drawXLabel(xv, required) {
+      var label = formatTick(xv);
+      var tw = ctx.measureText(label).width;
+      var px = xToPx(xv);
+      if (px + tw / 2 > width - 2) px = width - 2 - tw / 2;
+      if (px - tw / 2 < 0) px = tw / 2;
+      var left = px - tw / 2;
+      var right = px + tw / 2;
+      for (var k = 0; k < placed.length; k++) {
+        if (left < placed[k].right + 10 && right > placed[k].left - 10) {
+          if (!required) return;
+        }
+      }
+      ctx.fillText(label, px, plot.bottom + 8);
+      placed.push({ left: left, right: right });
+    }
+    if (n > 0) {
+      drawXLabel(0, true);
+      drawXLabel(n, true);
+    }
+    for (var xj = 0; xj < xTicks.length; xj++) {
+      if (xTicks[xj] === 0 || xTicks[xj] === n) continue;
+      drawXLabel(xTicks[xj], false);
+    }
+
+    if (!walk || revealed < 0) return;
+    ctx.strokeStyle = "#1b5e3b";
+    ctx.lineWidth = 1.75;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(xToPx(0), yToPx(walk.position[0]));
+    var end = revealed;
+    for (var p = 1; p <= end; p++) {
+      ctx.lineTo(xToPx(p), yToPx(walk.position[p]));
+    }
+    ctx.stroke();
+
+    var hx = xToPx(end);
+    var hy = yToPx(walk.position[end]);
+    ctx.fillStyle = "#0e3d26";
+    ctx.beginPath();
+    ctx.arc(hx, hy, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function resizeCanvas() {
+    var rect = plotEl.getBoundingClientRect();
+    cssWidth = rect.width;
+    cssHeight = rect.height;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var bw = Math.max(1, Math.round(cssWidth * dpr));
+    var bh = Math.max(1, Math.round(cssHeight * dpr));
+    if (canvas.width !== bw || canvas.height !== bh) {
+      canvas.width = bw;
+      canvas.height = bh;
+    }
+    draw();
+  }
+
+  function startWalk(n) {
+    cancelAnimationFrame(rafId);
+    walk = makeWalk(n);
+    revealed = 0;
+    updateStats();
+    draw();
+    var duration = durationFor(n);
+    if (duration === 0) {
+      revealed = n;
+      updateStats();
+      draw();
+      setRunning(false);
+      return;
+    }
+    setRunning(true);
+    var t0 = performance.now();
+    var step = function (now) {
+      var t = Math.min(1, (now - t0) / duration);
+      revealed = Math.round(t * n);
+      updateStats();
+      draw();
+      if (t < 1) rafId = requestAnimationFrame(step);
+      else setRunning(false);
+    };
+    rafId = requestAnimationFrame(step);
+  }
+
+  function skip() {
+    if (!walk || revealed >= walk.n) return;
+    cancelAnimationFrame(rafId);
+    revealed = walk.n;
+    updateStats();
+    draw();
+    setRunning(false);
+  }
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var n = commitCount();
+    if (n == null) return;
+    startWalk(n);
+  });
+
+  countInput.addEventListener("blur", function () {
+    // Run after the Toss click. Restoring in the blur event itself would
+    // replace an invalid entry before submit could reject it.
+    setTimeout(function () {
+      commitCount();
+    }, 0);
+  });
+
+  skipButton.addEventListener("click", skip);
+
+  var observer = new ResizeObserver(resizeCanvas);
+  observer.observe(plotEl);
+  resizeCanvas();
+  startWalk(lastValidN);
+})();
+</script>
+</body>
+</html>
