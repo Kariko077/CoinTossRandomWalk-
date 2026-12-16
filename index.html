@@ -97,7 +97,7 @@
     color: var(--soft);
   }
 
-  input[type="number"], button, .stats dd, .toss-result, #speed-value {
+  input[type="number"], button, .stats dd, .toss-result {
     font-family: "Segoe UI", "Helvetica Neue", sans-serif;
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
@@ -117,28 +117,7 @@
 
   input[type="number"]:focus { outline: none; border-bottom-color: var(--walk); }
 
-  .speed-field { width: 11.5rem; align-items: stretch; }
-
-  .speed-cap {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 10px;
-  }
-
-  #speed-value {
-    font-size: 0.78rem;
-    letter-spacing: 0;
-    text-transform: none;
-    color: var(--ink);
-  }
-
-  input[type="range"] {
-    width: 100%;
-    margin: 0.55rem 0 0.15rem;
-    accent-color: var(--walk);
-    background: transparent;
-  }
+  .speed-field input { width: 7.4rem; }
 
   button {
     font-family: "Palatino Linotype", Palatino, Georgia, serif;
@@ -335,14 +314,14 @@
     form {
       width: 100%;
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto auto;
+      grid-template-columns: 1fr 1fr;
       grid-template-areas:
-        "count toss skip"
-        "speed speed speed";
-      gap: 12px 8px;
+        "count speed"
+        "toss skip";
+      gap: 12px 16px;
     }
-    .field:not(.speed-field) { grid-area: count; }
-    .speed-field { grid-area: speed; width: auto; }
+    .field:not(.speed-field) { grid-area: count; align-items: flex-start; }
+    .speed-field { grid-area: speed; align-items: flex-start; }
     #toss { grid-area: toss; }
     #skip { grid-area: skip; }
     .coin { width: 60px; height: 60px; }
@@ -369,11 +348,8 @@
           <input id="count" type="number" min="1" max="20000" step="1" inputmode="numeric" value="200" autocomplete="off">
         </div>
         <div class="field speed-field">
-          <div class="speed-cap">
-            <label for="speed">Speed</label>
-            <span id="speed-value">5 tosses/s</span>
-          </div>
-          <input id="speed" type="range" min="1" max="20" step="1" value="5" aria-valuemin="1" aria-valuemax="20" aria-valuenow="5" aria-valuetext="5 tosses per second">
+          <label for="speed">Tosses/s</label>
+          <input id="speed" type="number" min="1" max="100000" step="1" inputmode="numeric" value="5" autocomplete="off" title="Tosses per second, from 1 to 100000">
         </div>
         <button type="submit" id="toss">Toss</button>
         <button type="button" id="skip" class="ghost" disabled>Skip</button>
@@ -417,21 +393,20 @@
   var statTails = document.getElementById("stat-tails");
   var statPos = document.getElementById("stat-pos");
   var speedInput = document.getElementById("speed");
-  var speedValue = document.getElementById("speed-value");
   var coin = document.getElementById("coin");
   var faceKicker = document.getElementById("face-kicker");
   var faceResult = document.getElementById("face-result");
 
+  var MAX_SPEED = 100000;
   var lastValidN = 200;
+  var lastValidSpeed = 5;
   var walk = null;
   var revealed = 0;
   var rafId = 0;
   var cssWidth = 0;
   var cssHeight = 0;
   var spinning = false;
-  var nextLand = 0;
-  var lastLand = 0;
-  var armedInterval = 0;
+  var runStart = 0;
 
   function parseCount(raw) {
     if (!/^\d+$/.test(String(raw).trim())) return null;
@@ -479,21 +454,33 @@
     return out;
   }
 
-  function tossesPerSecond() {
-    var v = Math.round(Number(speedInput.value));
-    if (!Number.isFinite(v)) v = 5;
-    return Math.min(20, Math.max(1, v));
+  function parseSpeed(raw) {
+    if (!/^\d+$/.test(String(raw).trim())) return null;
+    var n = Number(raw);
+    if (!Number.isInteger(n) || n < 1 || n > MAX_SPEED) return null;
+    return n;
   }
 
-  function showSpeed() {
-    var v = tossesPerSecond();
-    speedValue.textContent = v === 1 ? "1 toss/s" : v + " tosses/s";
-    speedInput.setAttribute("aria-valuenow", String(v));
-    speedInput.setAttribute("aria-valuetext", v + (v === 1 ? " toss per second" : " tosses per second"));
+  function rebaseClock(now) {
+    runStart = now - revealed * (1000 / lastValidSpeed);
+    spinning = false;
+  }
+
+  function commitSpeed() {
+    var n = parseSpeed(speedInput.value);
+    if (n == null) {
+      speedInput.value = String(lastValidSpeed);
+      return null;
+    }
+    var changed = n !== lastValidSpeed;
+    lastValidSpeed = n;
+    speedInput.value = String(n);
+    if (changed && walk && revealed < walk.n) rebaseClock(performance.now());
+    return n;
   }
 
   function paceNow() {
-    var interval = 1000 / tossesPerSecond();
+    var interval = 1000 / lastValidSpeed;
     var flip = Math.min(420, interval * 0.62);
     return { interval: interval, flip: flip };
   }
@@ -724,13 +711,6 @@
     draw();
   }
 
-  function revealOne() {
-    revealed += 1;
-    landCoin(walk.steps[revealed - 1]);
-    updateStats();
-    draw();
-  }
-
   function loop(now) {
     if (!walk) return;
     if (revealed >= walk.n) {
@@ -738,28 +718,24 @@
       return;
     }
     var pace = paceNow();
-    if (!spinning && armedInterval !== pace.interval) {
-      nextLand = lastLand + pace.interval;
-      if (nextLand < now) nextLand = now;
-      armedInterval = pace.interval;
-    }
-    if (!spinning && now >= nextLand - pace.flip) {
-      spinning = true;
-      startCoinSpin(Math.max(0, Math.min(pace.flip, nextLand - now)));
-    }
-    if (now >= nextLand) {
+    var expected = Math.floor((now - runStart) / pace.interval + 1e-9);
+    if (expected > walk.n) expected = walk.n;
+    if (expected > revealed) {
+      revealed = expected;
+      landCoin(walk.steps[revealed - 1]);
+      updateStats();
+      draw();
       spinning = false;
-      lastLand = nextLand;
-      revealOne();
       if (revealed >= walk.n) {
         setRunning(false);
         return;
       }
-      pace = paceNow();
-      nextLand += pace.interval;
-      armedInterval = pace.interval;
-      // A late frame takes one step. It does not replay the missed tosses.
-      if (nextLand <= now) nextLand = now + pace.interval;
+    } else if (!spinning && pace.flip >= 32) {
+      var nextAt = runStart + (revealed + 1) * pace.interval;
+      if (now >= nextAt - pace.flip) {
+        spinning = true;
+        startCoinSpin(Math.max(32, nextAt - now));
+      }
     }
     rafId = requestAnimationFrame(loop);
   }
@@ -769,17 +745,16 @@
     walk = makeWalk(n);
     revealed = 0;
     spinning = false;
-    var pace = paceNow();
-    var now = performance.now();
-    lastLand = now;
-    armedInterval = pace.interval;
-    nextLand = now + Math.min(pace.flip, pace.interval);
+    runStart = performance.now();
     resetCoin();
     updateStats();
     draw();
     setRunning(true);
-    startCoinSpin(nextLand - now);
-    spinning = true;
+    var pace = paceNow();
+    if (pace.flip >= 32) {
+      startCoinSpin(Math.min(pace.flip, pace.interval));
+      spinning = true;
+    }
     rafId = requestAnimationFrame(loop);
   }
 
@@ -797,7 +772,8 @@
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     var n = commitCount();
-    if (n == null) return;
+    var speed = commitSpeed();
+    if (n == null || speed == null) return;
     startWalk(n);
   });
 
@@ -811,11 +787,18 @@
 
   skipButton.addEventListener("click", skip);
 
-  speedInput.addEventListener("input", showSpeed);
-  speedInput.addEventListener("keydown", function (event) {
-    if (event.key === "Enter") event.preventDefault();
+  speedInput.addEventListener("change", commitSpeed);
+  speedInput.addEventListener("blur", function () {
+    setTimeout(function () {
+      commitSpeed();
+    }, 0);
   });
-  showSpeed();
+  speedInput.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitSpeed();
+    }
+  });
 
   var observer = new ResizeObserver(resizeCanvas);
   observer.observe(plotEl);
