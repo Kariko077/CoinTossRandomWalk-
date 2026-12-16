@@ -137,6 +137,11 @@
     color: var(--ink);
   }
 
+  button.ghost.on {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
   button:disabled {
     opacity: 0.35;
     cursor: default;
@@ -172,6 +177,14 @@
   }
 
   .legend[hidden] { display: none; }
+
+  .mode-note {
+    margin: 8px 0 0;
+    color: var(--soft);
+    font-size: 0.95rem;
+  }
+
+  .mode-note[hidden] { display: none; }
 
   .legend li {
     display: flex;
@@ -366,7 +379,8 @@
       grid-template-areas:
         "count coins"
         "speed head"
-        "toss skip";
+        "toss skip"
+        "style style";
       gap: 12px 16px;
     }
     .field { align-items: flex-start; }
@@ -377,6 +391,7 @@
     .coin.mini { width: 36px; height: 36px; font-size: 0.95rem; }
     #toss { grid-area: toss; }
     #skip { grid-area: skip; }
+    #style { grid-area: style; justify-self: start; }
     .coin { width: 60px; height: 60px; }
     .stats {
       display: grid;
@@ -414,6 +429,7 @@
         </div>
         <button type="submit" id="toss">Toss</button>
         <button type="button" id="skip" class="ghost" disabled>Skip</button>
+        <button type="button" id="style" class="ghost" aria-pressed="false">Candles</button>
       </form>
     </header>
 
@@ -432,6 +448,7 @@
       </div>
     </div>
     <ul id="legend" class="legend" hidden></ul>
+    <p id="mode-note" class="mode-note" hidden>Candles show the sum of the coins.</p>
 
     <figure class="stage">
       <div class="y-title">Cumulative value</div>
@@ -461,6 +478,8 @@
   var subtitle = document.querySelector(".subtitle");
   var coinsEl = document.getElementById("coins-row");
   var legend = document.getElementById("legend");
+  var styleButton = document.getElementById("style");
+  var modeNote = document.getElementById("mode-note");
   var faceKicker = document.getElementById("face-kicker");
   var faceResult = document.getElementById("face-result");
 
@@ -485,6 +504,8 @@
   var lastValidCoins = 1;
   var lastValidHead = 50;
   var walks = null;
+  var sumPath = null;
+  var chartMode = "line";
   var revealed = 0;
   var rafId = 0;
   var cssWidth = 0;
@@ -740,15 +761,22 @@
   var domain = { min: -1.08, max: 1.08 };
 
   function computeDomain() {
+    var n = walks[0].n;
+    var coins = walks.length;
+    sumPath = new Int32Array(n + 1);
     var lo = 0;
     var hi = 0;
-    for (var c = 0; c < walks.length; c++) {
-      var position = walks[c].position;
-      for (var i = 0; i <= walks[c].n; i++) {
-        var v = position[i];
+    for (var i = 0; i <= n; i++) {
+      var s = 0;
+      for (var c = 0; c < coins; c++) {
+        var v = walks[c].position[i];
+        s += v;
         if (v < lo) lo = v;
         if (v > hi) hi = v;
       }
+      sumPath[i] = s;
+      if (s < lo) lo = s;
+      if (s > hi) hi = s;
     }
     // Keep 0 inside the frame so a one-sided walk still shows the baseline.
     var span = Math.max(1, hi - lo);
@@ -868,6 +896,10 @@
     }
 
     if (!walks || revealed < 0) return;
+    if (chartMode === "candle") {
+      drawCandles(xToPx, yToPx, n);
+      return;
+    }
     ctx.lineWidth = walks.length > 6 ? 1.35 : 1.75;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
@@ -884,6 +916,66 @@
       ctx.arc(xToPx(end), yToPx(series[end]), 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  function drawCandles(xToPx, yToPx, n) {
+    if (!sumPath || revealed < 1) return;
+    var size = Math.max(1, Math.ceil(n / 48));
+    var slot = Math.abs(xToPx(size) - xToPx(0));
+    var bodyW = Math.max(2, Math.min(slot * 0.62, 18));
+    var up = "#1b5e3b";
+    var down = "#8c3a32";
+    for (var start = 0; start < revealed; start += size) {
+      var end = Math.min(start + size, revealed);
+      var open = sumPath[start];
+      var close = sumPath[end];
+      var high = open;
+      var low = open;
+      for (var t = start + 1; t <= end; t++) {
+        var v = sumPath[t];
+        if (v > high) high = v;
+        if (v < low) low = v;
+      }
+      var cx = xToPx(start + size / 2);
+      if (start + size > n) cx = xToPx((start + n) / 2);
+      var rising = close >= open;
+      var color = rising ? up : down;
+      var top = Math.min(yToPx(open), yToPx(close));
+      var h = Math.max(1, Math.abs(yToPx(close) - yToPx(open)));
+      var yHigh = yToPx(high);
+      var yLow = yToPx(low);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(cx, yHigh);
+      ctx.lineTo(cx, top);
+      ctx.moveTo(cx, top + h);
+      ctx.lineTo(cx, yLow);
+      ctx.stroke();
+      var left = cx - bodyW / 2;
+      if (rising) {
+        ctx.fillStyle = "#f7f3ea";
+        ctx.fillRect(left, top, bodyW, h);
+        ctx.strokeRect(left, top, bodyW, h);
+      } else {
+        ctx.fillStyle = down;
+        ctx.fillRect(left, top, bodyW, h);
+      }
+    }
+  }
+
+  function syncNote() {
+    modeNote.hidden = !(chartMode === "candle" && walks && walks.length > 1);
+  }
+
+  function setChartMode(mode) {
+    chartMode = mode;
+    var candles = mode === "candle";
+    styleButton.classList.toggle("on", candles);
+    styleButton.setAttribute("aria-pressed", candles ? "true" : "false");
+    styleButton.textContent = candles ? "Line" : "Candles";
+    syncNote();
+    draw();
   }
 
   function resizeCanvas() {
@@ -940,6 +1032,7 @@
     resetCoins();
     updateStats();
     draw();
+    syncNote();
     setRunning(true);
     var pace = paceNow();
     if (pace.flip >= 32) {
@@ -979,6 +1072,9 @@
   });
 
   skipButton.addEventListener("click", skip);
+  styleButton.addEventListener("click", function () {
+    setChartMode(chartMode === "candle" ? "line" : "candle");
+  });
 
   speedInput.addEventListener("change", commitSpeed);
   speedInput.addEventListener("blur", function () {
