@@ -119,7 +119,8 @@
 
   .speed-field input { width: 7.4rem; }
   .coins-field input,
-  .head-field input { width: 5.2rem; }
+  .head-field input,
+  .group-field input { width: 5.2rem; }
 
   button {
     font-family: "Palatino Linotype", Palatino, Georgia, serif;
@@ -379,6 +380,7 @@
       grid-template-areas:
         "count coins"
         "speed head"
+        "group group"
         "toss skip"
         "style style";
       gap: 12px 16px;
@@ -388,6 +390,7 @@
     .coins-field { grid-area: coins; }
     .speed-field { grid-area: speed; }
     .head-field { grid-area: head; }
+    .group-field { grid-area: group; }
     .coin.mini { width: 36px; height: 36px; font-size: 0.95rem; }
     #toss { grid-area: toss; }
     #skip { grid-area: skip; }
@@ -426,6 +429,10 @@
         <div class="field head-field">
           <label for="head">Head %</label>
           <input id="head" type="number" min="0" max="100" step="1" inputmode="numeric" value="50" autocomplete="off" title="Chance of heads, from 0 to 100. Tails get the rest.">
+        </div>
+        <div class="field group-field">
+          <label for="group">Per candle</label>
+          <input id="group" type="number" min="1" max="20000" step="1" inputmode="numeric" value="10" autocomplete="off" title="Tosses grouped into each candle, from 1 to 20000">
         </div>
         <button type="submit" id="toss">Toss</button>
         <button type="button" id="skip" class="ghost" disabled>Skip</button>
@@ -475,6 +482,7 @@
   var speedInput = document.getElementById("speed");
   var coinsInput = document.getElementById("coins");
   var headInput = document.getElementById("head");
+  var groupInput = document.getElementById("group");
   var subtitle = document.querySelector(".subtitle");
   var coinsEl = document.getElementById("coins-row");
   var legend = document.getElementById("legend");
@@ -503,6 +511,7 @@
   var lastValidSpeed = 5;
   var lastValidCoins = 1;
   var lastValidHead = 50;
+  var lastValidGroup = 10;
   var walks = null;
   var sumPath = null;
   var chartMode = "line";
@@ -611,6 +620,28 @@
     lastValidHead = n;
     headInput.value = String(n);
     describeBias();
+    return n;
+  }
+
+  function parseGroup(raw) {
+    if (!/^\d+$/.test(String(raw).trim())) return null;
+    var n = Number(raw);
+    if (!Number.isInteger(n) || n < 1 || n > MAX) return null;
+    return n;
+  }
+
+  function commitGroup(restoreInvalid) {
+    var n = parseGroup(groupInput.value);
+    if (n == null) {
+      // Leave a bad value in place when change fires before Toss.
+      // Submit then sees it and does not start a new walk.
+      if (restoreInvalid !== false) groupInput.value = String(lastValidGroup);
+      return null;
+    }
+    var changed = n !== lastValidGroup;
+    lastValidGroup = n;
+    groupInput.value = String(n);
+    if (changed && walks && chartMode === "candle") draw();
     return n;
   }
 
@@ -920,7 +951,7 @@
 
   function drawCandles(xToPx, yToPx, n) {
     if (!sumPath || revealed < 1) return;
-    var size = Math.max(1, Math.ceil(n / 48));
+    var size = lastValidGroup;
     var slot = Math.abs(xToPx(size) - xToPx(0));
     var bodyW = Math.max(2, Math.min(slot * 0.62, 18));
     var up = "#1b5e3b";
@@ -1059,7 +1090,8 @@
     var coins = commitCoins();
     var speed = commitSpeed();
     var head = commitHead();
-    if (n == null || coins == null || speed == null || head == null) return;
+    var group = commitGroup();
+    if (n == null || coins == null || speed == null || head == null || group == null) return;
     startWalk(n);
   });
 
@@ -1101,6 +1133,21 @@
     setTimeout(function () {
       commitHead();
     }, 0);
+  });
+
+  groupInput.addEventListener("change", function () {
+    commitGroup(false);
+  });
+  groupInput.addEventListener("blur", function () {
+    setTimeout(function () {
+      commitGroup();
+    }, 0);
+  });
+  groupInput.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitGroup();
+    }
   });
 
   var observer = new ResizeObserver(resizeCanvas);
