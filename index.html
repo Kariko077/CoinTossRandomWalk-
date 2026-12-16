@@ -118,7 +118,8 @@
   input[type="number"]:focus { outline: none; border-bottom-color: var(--walk); }
 
   .speed-field input { width: 7.4rem; }
-  .coins-field input { width: 5.2rem; }
+  .coins-field input,
+  .head-field input { width: 5.2rem; }
 
   button {
     font-family: "Palatino Linotype", Palatino, Georgia, serif;
@@ -364,7 +365,7 @@
       grid-template-columns: 1fr 1fr;
       grid-template-areas:
         "count coins"
-        "speed speed"
+        "speed head"
         "toss skip";
       gap: 12px 16px;
     }
@@ -372,6 +373,7 @@
     .count-field { grid-area: count; }
     .coins-field { grid-area: coins; }
     .speed-field { grid-area: speed; }
+    .head-field { grid-area: head; }
     .coin.mini { width: 36px; height: 36px; font-size: 0.95rem; }
     #toss { grid-area: toss; }
     #skip { grid-area: skip; }
@@ -391,7 +393,7 @@
     <header>
       <div>
         <h1>Random walk</h1>
-        <p class="subtitle">Fair coins, tossed together. Head +1, tail −1.</p>
+        <p class="subtitle">Head 50%, tail 50%. Head +1, tail −1.</p>
       </div>
       <form id="controls" novalidate>
         <div class="field count-field">
@@ -405,6 +407,10 @@
         <div class="field speed-field">
           <label for="speed">Tosses/s</label>
           <input id="speed" type="number" min="1" max="100000" step="1" inputmode="numeric" value="5" autocomplete="off" title="Tosses per second, from 1 to 100000">
+        </div>
+        <div class="field head-field">
+          <label for="head">Head %</label>
+          <input id="head" type="number" min="0" max="100" step="1" inputmode="numeric" value="50" autocomplete="off" title="Chance of heads, from 0 to 100. Tails get the rest.">
         </div>
         <button type="submit" id="toss">Toss</button>
         <button type="button" id="skip" class="ghost" disabled>Skip</button>
@@ -451,6 +457,8 @@
   var statPosLabel = document.getElementById("stat-pos-label");
   var speedInput = document.getElementById("speed");
   var coinsInput = document.getElementById("coins");
+  var headInput = document.getElementById("head");
+  var subtitle = document.querySelector(".subtitle");
   var coinsEl = document.getElementById("coins-row");
   var legend = document.getElementById("legend");
   var faceKicker = document.getElementById("face-kicker");
@@ -475,6 +483,7 @@
   var lastValidN = 200;
   var lastValidSpeed = 5;
   var lastValidCoins = 1;
+  var lastValidHead = 50;
   var walks = null;
   var revealed = 0;
   var rafId = 0;
@@ -560,6 +569,30 @@
     return { interval: interval, flip: flip };
   }
 
+  function parseHead(raw) {
+    if (!/^\d+$/.test(String(raw).trim())) return null;
+    var n = Number(raw);
+    if (!Number.isInteger(n) || n < 0 || n > 100) return null;
+    return n;
+  }
+
+  function describeBias() {
+    var tail = 100 - lastValidHead;
+    subtitle.textContent = "Head " + lastValidHead + "%, tail " + tail + "%. Head +1, tail \u22121.";
+  }
+
+  function commitHead() {
+    var n = parseHead(headInput.value);
+    if (n == null) {
+      headInput.value = String(lastValidHead);
+      return null;
+    }
+    lastValidHead = n;
+    headInput.value = String(n);
+    describeBias();
+    return n;
+  }
+
   function parseCoins(raw) {
     if (!/^\d+$/.test(String(raw).trim())) return null;
     var n = Number(raw);
@@ -585,7 +618,7 @@
     var y = 0;
     var heads = 0;
     for (var i = 1; i <= n; i++) {
-      var step = Math.random() < 0.5 ? 1 : -1;
+      var step = Math.random() < lastValidHead / 100 ? 1 : -1;
       steps[i - 1] = step;
       if (step > 0) {
         y += 1;
@@ -932,7 +965,8 @@
     var n = commitCount();
     var coins = commitCoins();
     var speed = commitSpeed();
-    if (n == null || coins == null || speed == null) return;
+    var head = commitHead();
+    if (n == null || coins == null || speed == null || head == null) return;
     startWalk(n);
   });
 
@@ -963,6 +997,13 @@
   coinsInput.addEventListener("blur", function () {
     setTimeout(function () {
       commitCoins();
+    }, 0);
+  });
+
+  headInput.addEventListener("change", commitHead);
+  headInput.addEventListener("blur", function () {
+    setTimeout(function () {
+      commitHead();
     }, 0);
   });
 
