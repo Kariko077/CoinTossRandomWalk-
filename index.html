@@ -97,13 +97,13 @@
     color: var(--soft);
   }
 
-  input, button, .stats dd {
+  input[type="number"], button, .stats dd, .toss-result, #speed-value {
     font-family: "Segoe UI", "Helvetica Neue", sans-serif;
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
   }
 
-  input {
+  input[type="number"] {
     width: 6.2rem;
     padding: 0.4rem 0.15rem 0.28rem;
     border: none;
@@ -115,7 +115,30 @@
     border-radius: 0;
   }
 
-  input:focus { outline: none; border-bottom-color: var(--walk); }
+  input[type="number"]:focus { outline: none; border-bottom-color: var(--walk); }
+
+  .speed-field { width: 11.5rem; align-items: stretch; }
+
+  .speed-cap {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  #speed-value {
+    font-size: 0.78rem;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--ink);
+  }
+
+  input[type="range"] {
+    width: 100%;
+    margin: 0.55rem 0 0.15rem;
+    accent-color: var(--walk);
+    background: transparent;
+  }
 
   button {
     font-family: "Palatino Linotype", Palatino, Georgia, serif;
@@ -142,6 +165,87 @@
     outline: 2px solid var(--walk);
     outline-offset: 3px;
   }
+
+  .toss-row {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-top: 18px;
+    min-height: 76px;
+  }
+
+  .coin {
+    width: 72px;
+    height: 72px;
+    flex: none;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-family: "Palatino Linotype", Palatino, Georgia, serif;
+    font-size: 1.85rem;
+    line-height: 1;
+    background:
+      radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.45), transparent 42%),
+      radial-gradient(circle at 50% 50%, #efe6d4 0%, #cfc3ae 70%, #a89880 100%);
+    color: transparent;
+    box-shadow:
+      inset 0 0 0 2px rgba(90, 70, 40, 0.28),
+      inset 0 0 0 6px rgba(255, 248, 230, 0.35),
+      0 8px 16px rgba(60, 44, 20, 0.1);
+  }
+
+  .coin[data-face="head"] {
+    background:
+      radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.55), transparent 42%),
+      radial-gradient(circle at 50% 50%, #e6d3a1 0%, #b8893e 62%, #7a5a24 100%);
+    color: #3b2910;
+    box-shadow:
+      inset 0 0 0 2px rgba(90, 58, 16, 0.45),
+      inset 0 0 0 6px rgba(255, 236, 196, 0.28),
+      0 8px 16px rgba(60, 44, 20, 0.12);
+  }
+
+  .coin[data-face="tail"] {
+    background:
+      radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.75), transparent 42%),
+      radial-gradient(circle at 50% 50%, #f4f1ea 0%, #b9b3a8 62%, #6f6a62 100%);
+    color: #241f1b;
+    box-shadow:
+      inset 0 0 0 2px rgba(60, 52, 44, 0.4),
+      inset 0 0 0 6px rgba(255, 255, 255, 0.35),
+      0 8px 16px rgba(60, 44, 20, 0.12);
+  }
+
+  .coin.spin {
+    animation: coin-flip var(--flip, 280ms) ease-in-out;
+  }
+
+  @keyframes coin-flip {
+    0% { transform: rotateY(0deg) translateY(0); }
+    40% { transform: rotateY(540deg) translateY(-12px); }
+    100% { transform: rotateY(1080deg) translateY(0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .coin.spin { animation: none; }
+  }
+
+  .toss-kicker {
+    margin: 0;
+    font-size: 0.68rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--soft);
+  }
+
+  .toss-result {
+    margin: 2px 0 0;
+    font-size: 1.65rem;
+    line-height: 1;
+  }
+
+  #face-result[data-sign="pos"] { color: var(--walk); }
+  #face-result[data-sign="neg"] { color: var(--neg); }
 
   .stats {
     display: flex;
@@ -227,6 +331,21 @@
     }
     .sheet::before { left: 34px; }
     h1 { font-size: 1.7rem; }
+    header { align-items: stretch; }
+    form {
+      width: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      grid-template-areas:
+        "count toss skip"
+        "speed speed speed";
+      gap: 12px 8px;
+    }
+    .field:not(.speed-field) { grid-area: count; }
+    .speed-field { grid-area: speed; width: auto; }
+    #toss { grid-area: toss; }
+    #skip { grid-area: skip; }
+    .coin { width: 60px; height: 60px; }
     .stats {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -249,6 +368,13 @@
           <label for="count">Tosses</label>
           <input id="count" type="number" min="1" max="20000" step="1" inputmode="numeric" value="200" autocomplete="off">
         </div>
+        <div class="field speed-field">
+          <div class="speed-cap">
+            <label for="speed">Speed</label>
+            <span id="speed-value">5 tosses/s</span>
+          </div>
+          <input id="speed" type="range" min="1" max="20" step="1" value="5" aria-valuemin="1" aria-valuemax="20" aria-valuenow="5" aria-valuetext="5 tosses per second">
+        </div>
         <button type="submit" id="toss">Toss</button>
         <button type="button" id="skip" class="ghost" disabled>Skip</button>
       </form>
@@ -260,6 +386,14 @@
       <div><dt>Tails</dt><dd id="stat-tails">0</dd></div>
       <div><dt>Position</dt><dd id="stat-pos" data-sign="zero">0</dd></div>
     </dl>
+
+    <div class="toss-row">
+      <div class="coin" id="coin" data-face="wait" aria-hidden="true"></div>
+      <div>
+        <p class="toss-kicker" id="face-kicker">Ready</p>
+        <p class="toss-result" id="face-result" data-sign="zero">—</p>
+      </div>
+    </div>
 
     <figure class="stage">
       <div class="y-title">Cumulative value</div>
@@ -282,6 +416,11 @@
   var statHeads = document.getElementById("stat-heads");
   var statTails = document.getElementById("stat-tails");
   var statPos = document.getElementById("stat-pos");
+  var speedInput = document.getElementById("speed");
+  var speedValue = document.getElementById("speed-value");
+  var coin = document.getElementById("coin");
+  var faceKicker = document.getElementById("face-kicker");
+  var faceResult = document.getElementById("face-result");
 
   var lastValidN = 200;
   var walk = null;
@@ -289,6 +428,10 @@
   var rafId = 0;
   var cssWidth = 0;
   var cssHeight = 0;
+  var spinning = false;
+  var nextLand = 0;
+  var lastLand = 0;
+  var armedInterval = 0;
 
   function parseCount(raw) {
     if (!/^\d+$/.test(String(raw).trim())) return null;
@@ -336,20 +479,35 @@
     return out;
   }
 
-  function durationFor(n) {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
-    if (n <= 200) return Math.max(450, n * 24);
-    var t = Math.log(n / 200) / Math.log(100);
-    return Math.round(4500 + (1000 - 4500) * Math.min(1, t));
+  function tossesPerSecond() {
+    var v = Math.round(Number(speedInput.value));
+    if (!Number.isFinite(v)) v = 5;
+    return Math.min(20, Math.max(1, v));
+  }
+
+  function showSpeed() {
+    var v = tossesPerSecond();
+    speedValue.textContent = v === 1 ? "1 toss/s" : v + " tosses/s";
+    speedInput.setAttribute("aria-valuenow", String(v));
+    speedInput.setAttribute("aria-valuetext", v + (v === 1 ? " toss per second" : " tosses per second"));
+  }
+
+  function paceNow() {
+    var interval = 1000 / tossesPerSecond();
+    var flip = Math.min(420, interval * 0.62);
+    return { interval: interval, flip: flip };
   }
 
   function makeWalk(n) {
     var position = new Int32Array(n + 1);
     var headsAt = new Int32Array(n + 1);
+    var steps = new Int8Array(n);
     var y = 0;
     var heads = 0;
     for (var i = 1; i <= n; i++) {
-      if (Math.random() < 0.5) {
+      var step = Math.random() < 0.5 ? 1 : -1;
+      steps[i - 1] = step;
+      if (step > 0) {
         y += 1;
         heads += 1;
       } else {
@@ -358,7 +516,34 @@
       position[i] = y;
       headsAt[i] = heads;
     }
-    return { position: position, headsAt: headsAt, n: n };
+    return { position: position, headsAt: headsAt, steps: steps, n: n };
+  }
+
+  function resetCoin() {
+    coin.classList.remove("spin");
+    coin.dataset.face = "wait";
+    coin.textContent = "";
+    faceKicker.textContent = "Ready";
+    faceResult.textContent = "\u2014";
+    faceResult.dataset.sign = "zero";
+  }
+
+  function startCoinSpin(ms) {
+    coin.style.setProperty("--flip", ms + "ms");
+    coin.classList.remove("spin");
+    if (ms < 32) return;
+    void coin.offsetWidth;
+    coin.classList.add("spin");
+  }
+
+  function landCoin(step) {
+    var head = step > 0;
+    coin.classList.remove("spin");
+    coin.dataset.face = head ? "head" : "tail";
+    coin.textContent = head ? "H" : "T";
+    faceKicker.textContent = head ? "Head" : "Tail";
+    faceResult.textContent = head ? "+1" : "\u22121";
+    faceResult.dataset.sign = head ? "pos" : "neg";
   }
 
   function updateStats() {
@@ -539,37 +724,71 @@
     draw();
   }
 
+  function revealOne() {
+    revealed += 1;
+    landCoin(walk.steps[revealed - 1]);
+    updateStats();
+    draw();
+  }
+
+  function loop(now) {
+    if (!walk) return;
+    if (revealed >= walk.n) {
+      setRunning(false);
+      return;
+    }
+    var pace = paceNow();
+    if (!spinning && armedInterval !== pace.interval) {
+      nextLand = lastLand + pace.interval;
+      if (nextLand < now) nextLand = now;
+      armedInterval = pace.interval;
+    }
+    if (!spinning && now >= nextLand - pace.flip) {
+      spinning = true;
+      startCoinSpin(Math.max(0, Math.min(pace.flip, nextLand - now)));
+    }
+    if (now >= nextLand) {
+      spinning = false;
+      lastLand = nextLand;
+      revealOne();
+      if (revealed >= walk.n) {
+        setRunning(false);
+        return;
+      }
+      pace = paceNow();
+      nextLand += pace.interval;
+      armedInterval = pace.interval;
+      // A late frame takes one step. It does not replay the missed tosses.
+      if (nextLand <= now) nextLand = now + pace.interval;
+    }
+    rafId = requestAnimationFrame(loop);
+  }
+
   function startWalk(n) {
     cancelAnimationFrame(rafId);
     walk = makeWalk(n);
     revealed = 0;
+    spinning = false;
+    var pace = paceNow();
+    var now = performance.now();
+    lastLand = now;
+    armedInterval = pace.interval;
+    nextLand = now + Math.min(pace.flip, pace.interval);
+    resetCoin();
     updateStats();
     draw();
-    var duration = durationFor(n);
-    if (duration === 0) {
-      revealed = n;
-      updateStats();
-      draw();
-      setRunning(false);
-      return;
-    }
     setRunning(true);
-    var t0 = performance.now();
-    var step = function (now) {
-      var t = Math.min(1, (now - t0) / duration);
-      revealed = Math.round(t * n);
-      updateStats();
-      draw();
-      if (t < 1) rafId = requestAnimationFrame(step);
-      else setRunning(false);
-    };
-    rafId = requestAnimationFrame(step);
+    startCoinSpin(nextLand - now);
+    spinning = true;
+    rafId = requestAnimationFrame(loop);
   }
 
   function skip() {
     if (!walk || revealed >= walk.n) return;
     cancelAnimationFrame(rafId);
+    spinning = false;
     revealed = walk.n;
+    landCoin(walk.steps[walk.n - 1]);
     updateStats();
     draw();
     setRunning(false);
@@ -591,6 +810,12 @@
   });
 
   skipButton.addEventListener("click", skip);
+
+  speedInput.addEventListener("input", showSpeed);
+  speedInput.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") event.preventDefault();
+  });
+  showSpeed();
 
   var observer = new ResizeObserver(resizeCanvas);
   observer.observe(plotEl);
