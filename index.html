@@ -118,6 +118,7 @@
   input[type="number"]:focus { outline: none; border-bottom-color: var(--walk); }
 
   .speed-field input { width: 7.4rem; }
+  .coins-field input { width: 5.2rem; }
 
   button {
     font-family: "Palatino Linotype", Palatino, Georgia, serif;
@@ -152,6 +153,44 @@
     margin-top: 18px;
     min-height: 76px;
   }
+
+  .coins {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+  }
+
+  .legend[hidden] { display: none; }
+
+  .legend li {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+
+  .legend i {
+    width: 16px;
+    height: 3px;
+    align-self: center;
+    background: var(--swatch);
+  }
+
+  .legend span { color: var(--soft); }
+
+  .legend b { font-weight: 600; }
 
   .coin {
     width: 72px;
@@ -193,6 +232,14 @@
       inset 0 0 0 2px rgba(60, 52, 44, 0.4),
       inset 0 0 0 6px rgba(255, 255, 255, 0.35),
       0 8px 16px rgba(60, 44, 20, 0.12);
+  }
+
+  .coin.mini {
+    width: 44px;
+    height: 44px;
+    font-size: 1.05rem;
+    outline: 2px solid var(--line);
+    outline-offset: 2px;
   }
 
   .coin.spin {
@@ -316,12 +363,16 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       grid-template-areas:
-        "count speed"
+        "count coins"
+        "speed speed"
         "toss skip";
       gap: 12px 16px;
     }
-    .field:not(.speed-field) { grid-area: count; align-items: flex-start; }
-    .speed-field { grid-area: speed; align-items: flex-start; }
+    .field { align-items: flex-start; }
+    .count-field { grid-area: count; }
+    .coins-field { grid-area: coins; }
+    .speed-field { grid-area: speed; }
+    .coin.mini { width: 36px; height: 36px; font-size: 0.95rem; }
     #toss { grid-area: toss; }
     #skip { grid-area: skip; }
     .coin { width: 60px; height: 60px; }
@@ -340,12 +391,16 @@
     <header>
       <div>
         <h1>Random walk</h1>
-        <p class="subtitle">Fair coin. Head +1, tail −1.</p>
+        <p class="subtitle">Fair coins, tossed together. Head +1, tail −1.</p>
       </div>
       <form id="controls" novalidate>
-        <div class="field">
+        <div class="field count-field">
           <label for="count">Tosses</label>
           <input id="count" type="number" min="1" max="20000" step="1" inputmode="numeric" value="200" autocomplete="off">
+        </div>
+        <div class="field coins-field">
+          <label for="coins">Coins</label>
+          <input id="coins" type="number" min="1" max="12" step="1" inputmode="numeric" value="1" autocomplete="off" title="Number of coins tossed together, from 1 to 12">
         </div>
         <div class="field speed-field">
           <label for="speed">Tosses/s</label>
@@ -360,20 +415,21 @@
       <div><dt>Tosses</dt><dd id="stat-tosses">0</dd></div>
       <div><dt>Heads</dt><dd id="stat-heads">0</dd></div>
       <div><dt>Tails</dt><dd id="stat-tails">0</dd></div>
-      <div><dt>Position</dt><dd id="stat-pos" data-sign="zero">0</dd></div>
+      <div><dt id="stat-pos-label">Position</dt><dd id="stat-pos" data-sign="zero">0</dd></div>
     </dl>
 
     <div class="toss-row">
-      <div class="coin" id="coin" data-face="wait" aria-hidden="true"></div>
+      <div id="coins-row" class="coins" aria-hidden="true"></div>
       <div>
         <p class="toss-kicker" id="face-kicker">Ready</p>
         <p class="toss-result" id="face-result" data-sign="zero">—</p>
       </div>
     </div>
+    <ul id="legend" class="legend" hidden></ul>
 
     <figure class="stage">
       <div class="y-title">Cumulative value</div>
-      <div class="plot"><canvas id="chart" aria-label="Cumulative value against number of tosses" role="img"></canvas></div>
+      <div class="plot"><canvas id="chart" aria-label="Cumulative value of each coin against number of tosses" role="img"></canvas></div>
       <div class="x-title">Number of tosses</div>
     </figure>
   </div>
@@ -392,15 +448,34 @@
   var statHeads = document.getElementById("stat-heads");
   var statTails = document.getElementById("stat-tails");
   var statPos = document.getElementById("stat-pos");
+  var statPosLabel = document.getElementById("stat-pos-label");
   var speedInput = document.getElementById("speed");
-  var coin = document.getElementById("coin");
+  var coinsInput = document.getElementById("coins");
+  var coinsEl = document.getElementById("coins-row");
+  var legend = document.getElementById("legend");
   var faceKicker = document.getElementById("face-kicker");
   var faceResult = document.getElementById("face-result");
 
+  var COLORS = [
+    "#1b5e3b",
+    "#8c3a32",
+    "#1e4d7b",
+    "#a15c07",
+    "#5c3d73",
+    "#0f6e6e",
+    "#6e4b2a",
+    "#3f6212",
+    "#9d174d",
+    "#374151",
+    "#c2410c",
+    "#1d4e89"
+  ];
   var MAX_SPEED = 100000;
+  var MAX_COINS = 12;
   var lastValidN = 200;
   var lastValidSpeed = 5;
-  var walk = null;
+  var lastValidCoins = 1;
+  var walks = null;
   var revealed = 0;
   var rafId = 0;
   var cssWidth = 0;
@@ -475,7 +550,7 @@
     var changed = n !== lastValidSpeed;
     lastValidSpeed = n;
     speedInput.value = String(n);
-    if (changed && walk && revealed < walk.n) rebaseClock(performance.now());
+    if (changed && walks && revealed < walks[0].n) rebaseClock(performance.now());
     return n;
   }
 
@@ -483,6 +558,24 @@
     var interval = 1000 / lastValidSpeed;
     var flip = Math.min(420, interval * 0.62);
     return { interval: interval, flip: flip };
+  }
+
+  function parseCoins(raw) {
+    if (!/^\d+$/.test(String(raw).trim())) return null;
+    var n = Number(raw);
+    if (!Number.isInteger(n) || n < 1 || n > MAX_COINS) return null;
+    return n;
+  }
+
+  function commitCoins() {
+    var n = parseCoins(coinsInput.value);
+    if (n == null) {
+      coinsInput.value = String(lastValidCoins);
+      return null;
+    }
+    lastValidCoins = n;
+    coinsInput.value = String(n);
+    return n;
   }
 
   function makeWalk(n) {
@@ -506,42 +599,103 @@
     return { position: position, headsAt: headsAt, steps: steps, n: n };
   }
 
-  function resetCoin() {
-    coin.classList.remove("spin");
-    coin.dataset.face = "wait";
-    coin.textContent = "";
+  function makeWalks(n, coins) {
+    var out = [];
+    for (var c = 0; c < coins; c++) out.push(makeWalk(n));
+    return out;
+  }
+
+  function buildCoins(n) {
+    coinsEl.innerHTML = "";
+    for (var c = 0; c < n; c++) {
+      var el = document.createElement("div");
+      el.className = n > 1 ? "coin mini" : "coin";
+      el.dataset.face = "wait";
+      el.style.setProperty("--line", COLORS[c]);
+      coinsEl.appendChild(el);
+    }
+  }
+
+  function resetCoins() {
+    var nodes = coinsEl.children;
+    for (var c = 0; c < nodes.length; c++) {
+      nodes[c].classList.remove("spin");
+      nodes[c].dataset.face = "wait";
+      nodes[c].textContent = "";
+    }
     faceKicker.textContent = "Ready";
     faceResult.textContent = "\u2014";
     faceResult.dataset.sign = "zero";
   }
 
   function startCoinSpin(ms) {
-    coin.style.setProperty("--flip", ms + "ms");
-    coin.classList.remove("spin");
+    var nodes = coinsEl.children;
+    for (var c = 0; c < nodes.length; c++) {
+      nodes[c].style.setProperty("--flip", ms + "ms");
+      nodes[c].classList.remove("spin");
+    }
     if (ms < 32) return;
-    void coin.offsetWidth;
-    coin.classList.add("spin");
+    void coinsEl.offsetWidth;
+    for (var j = 0; j < nodes.length; j++) nodes[j].classList.add("spin");
   }
 
-  function landCoin(step) {
-    var head = step > 0;
-    coin.classList.remove("spin");
-    coin.dataset.face = head ? "head" : "tail";
-    coin.textContent = head ? "H" : "T";
-    faceKicker.textContent = head ? "Head" : "Tail";
-    faceResult.textContent = head ? "+1" : "\u22121";
-    faceResult.dataset.sign = head ? "pos" : "neg";
+  function landCoins() {
+    var stepIndex = revealed - 1;
+    var headsNow = 0;
+    var nodes = coinsEl.children;
+    for (var c = 0; c < walks.length; c++) {
+      var head = walks[c].steps[stepIndex] > 0;
+      if (head) headsNow += 1;
+      var el = nodes[c];
+      el.classList.remove("spin");
+      el.dataset.face = head ? "head" : "tail";
+      el.textContent = head ? "H" : "T";
+    }
+    var tailsNow = walks.length - headsNow;
+    var net = headsNow - tailsNow;
+    if (walks.length === 1) {
+      faceKicker.textContent = headsNow ? "Head" : "Tail";
+    } else {
+      faceKicker.textContent = headsNow + (headsNow === 1 ? " head" : " heads")
+        + " \u00b7 " + tailsNow + (tailsNow === 1 ? " tail" : " tails");
+    }
+    faceResult.textContent = formatPosition(net);
+    faceResult.dataset.sign = net > 0 ? "pos" : net < 0 ? "neg" : "zero";
+  }
+
+  function updateLegend() {
+    if (!walks || walks.length < 2) {
+      legend.hidden = true;
+      legend.innerHTML = "";
+      return;
+    }
+    var html = "";
+    for (var c = 0; c < walks.length; c++) {
+      html += '<li><i style="--swatch:' + COLORS[c] + '"></i><span>'
+        + (c + 1) + '</span><b>' + formatPosition(walks[c].position[revealed]) + '</b></li>';
+    }
+    legend.hidden = false;
+    legend.innerHTML = html;
   }
 
   function updateStats() {
-    var k = walk ? revealed : 0;
-    var heads = walk ? walk.headsAt[k] : 0;
-    var pos = walk ? walk.position[k] : 0;
+    var k = walks ? revealed : 0;
+    var coins = walks ? walks.length : lastValidCoins;
+    var heads = 0;
+    var sum = 0;
+    if (walks) {
+      for (var c = 0; c < walks.length; c++) {
+        heads += walks[c].headsAt[k];
+        sum += walks[c].position[k];
+      }
+    }
     statTosses.textContent = String(k);
     statHeads.textContent = String(heads);
-    statTails.textContent = String(k - heads);
-    statPos.textContent = formatPosition(pos);
-    statPos.dataset.sign = pos > 0 ? "pos" : pos < 0 ? "neg" : "zero";
+    statTails.textContent = String(k * coins - heads);
+    statPosLabel.textContent = coins > 1 ? "Sum" : "Position";
+    statPos.textContent = formatPosition(sum);
+    statPos.dataset.sign = sum > 0 ? "pos" : sum < 0 ? "neg" : "zero";
+    updateLegend();
   }
 
   function setRunning(running) {
@@ -550,18 +704,23 @@
     tossButton.disabled = false;
   }
 
-  function yDomain(position, n) {
+  var domain = { min: -1.08, max: 1.08 };
+
+  function computeDomain() {
     var lo = 0;
     var hi = 0;
-    for (var i = 0; i <= n; i++) {
-      var v = position[i];
-      if (v < lo) lo = v;
-      if (v > hi) hi = v;
+    for (var c = 0; c < walks.length; c++) {
+      var position = walks[c].position;
+      for (var i = 0; i <= walks[c].n; i++) {
+        var v = position[i];
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
     }
     // Keep 0 inside the frame so a one-sided walk still shows the baseline.
     var span = Math.max(1, hi - lo);
     var pad = span * 0.08;
-    return { min: lo - pad, max: hi + pad };
+    domain = { min: lo - pad, max: hi + pad };
   }
 
   function draw() {
@@ -574,8 +733,7 @@
     ctx.fillStyle = "#f7f3ea";
     ctx.fillRect(0, 0, width, height);
 
-    var n = walk ? walk.n : lastValidN;
-    var domain = walk ? yDomain(walk.position, walk.n) : { min: -1.08, max: 1.08 };
+    var n = walks ? walks[0].n : lastValidN;
     var margin = { left: 58, right: 16, top: 12, bottom: 32 };
     var plot = {
       left: margin.left,
@@ -676,25 +834,23 @@
       drawXLabel(xTicks[xj], false);
     }
 
-    if (!walk || revealed < 0) return;
-    ctx.strokeStyle = "#1b5e3b";
-    ctx.lineWidth = 1.75;
+    if (!walks || revealed < 0) return;
+    ctx.lineWidth = walks.length > 6 ? 1.35 : 1.75;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(xToPx(0), yToPx(walk.position[0]));
     var end = revealed;
-    for (var p = 1; p <= end; p++) {
-      ctx.lineTo(xToPx(p), yToPx(walk.position[p]));
+    for (var c = walks.length - 1; c >= 0; c--) {
+      var series = walks[c].position;
+      ctx.strokeStyle = COLORS[c];
+      ctx.beginPath();
+      ctx.moveTo(xToPx(0), yToPx(series[0]));
+      for (var p = 1; p <= end; p++) ctx.lineTo(xToPx(p), yToPx(series[p]));
+      ctx.stroke();
+      ctx.fillStyle = COLORS[c];
+      ctx.beginPath();
+      ctx.arc(xToPx(end), yToPx(series[end]), 3.2, 0, Math.PI * 2);
+      ctx.fill();
     }
-    ctx.stroke();
-
-    var hx = xToPx(end);
-    var hy = yToPx(walk.position[end]);
-    ctx.fillStyle = "#0e3d26";
-    ctx.beginPath();
-    ctx.arc(hx, hy, 3.2, 0, Math.PI * 2);
-    ctx.fill();
   }
 
   function resizeCanvas() {
@@ -712,21 +868,21 @@
   }
 
   function loop(now) {
-    if (!walk) return;
-    if (revealed >= walk.n) {
+    if (!walks) return;
+    if (revealed >= walks[0].n) {
       setRunning(false);
       return;
     }
     var pace = paceNow();
     var expected = Math.floor((now - runStart) / pace.interval + 1e-9);
-    if (expected > walk.n) expected = walk.n;
+    if (expected > walks[0].n) expected = walks[0].n;
     if (expected > revealed) {
       revealed = expected;
-      landCoin(walk.steps[revealed - 1]);
+      landCoins();
       updateStats();
       draw();
       spinning = false;
-      if (revealed >= walk.n) {
+      if (revealed >= walks[0].n) {
         setRunning(false);
         return;
       }
@@ -742,11 +898,13 @@
 
   function startWalk(n) {
     cancelAnimationFrame(rafId);
-    walk = makeWalk(n);
+    walks = makeWalks(n, lastValidCoins);
     revealed = 0;
     spinning = false;
     runStart = performance.now();
-    resetCoin();
+    computeDomain();
+    buildCoins(walks.length);
+    resetCoins();
     updateStats();
     draw();
     setRunning(true);
@@ -759,11 +917,11 @@
   }
 
   function skip() {
-    if (!walk || revealed >= walk.n) return;
+    if (!walks || revealed >= walks[0].n) return;
     cancelAnimationFrame(rafId);
     spinning = false;
-    revealed = walk.n;
-    landCoin(walk.steps[walk.n - 1]);
+    revealed = walks[0].n;
+    landCoins();
     updateStats();
     draw();
     setRunning(false);
@@ -772,8 +930,9 @@
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     var n = commitCount();
+    var coins = commitCoins();
     var speed = commitSpeed();
-    if (n == null || speed == null) return;
+    if (n == null || coins == null || speed == null) return;
     startWalk(n);
   });
 
@@ -798,6 +957,13 @@
       event.preventDefault();
       commitSpeed();
     }
+  });
+
+  coinsInput.addEventListener("change", commitCoins);
+  coinsInput.addEventListener("blur", function () {
+    setTimeout(function () {
+      commitCoins();
+    }, 0);
   });
 
   var observer = new ResizeObserver(resizeCanvas);
